@@ -1,0 +1,20 @@
+project:
+  name: churn-uplift-decision-engine
+  random_seed: 42
+
+data:
+  telco_raw_path: data/raw/telco_churn.csv
+  telco_processed_path: data/processed/telco_clean.parquet
+  criteo_sample_size: 500000
+  criteo_processed_path: data/processed/criteo_sample.parquet
+  test_size: 0.2
+
+churn_model:
+  n_estimators: 300
+  learning_rate: 0.05
+  max_depth: 6
+
+decision:
+  offer_cost: 15.0
+  customer_ltv: 200.0
+  default_budget: 5000.0
