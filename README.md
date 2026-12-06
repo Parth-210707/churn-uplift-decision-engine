@@ -34,6 +34,7 @@ flowchart LR
 | LightGBM (Uncalibrated) | 0.8325 | 0.6399 | 0.1415 |
 | **LightGBM (Sigmoid Calibrated)** | 0.8369 | **0.6416** | 0.1401 |
 
+* **Key Takeaway:** On this 7k-row tabular dataset, Logistic Regression remains highly competitive on ROC-AUC and Brier Score, while sigmoid-calibrated LightGBM achieves the highest PR-AUC (`0.6416`).
 * **Top Global SHAP Drivers (Mean |log-odds|):** `Contract_Month-to-month` (`0.8309`), `tenure` (`0.6184`), `MonthlyCharges` (`0.3157`).
 * **Error Analysis:** 28 high-confidence False Positives (≥70% prob, stayed) and 73 high-confidence False Negatives (≤20% prob, churned).
 
@@ -47,7 +48,7 @@ Random targeting Average Treatment Effect (ATE): `0.0109`. Uncertainty is report
 | T-Learner (LightGBM) | 289.64 | 0.0376 | `[0.0248, 0.0523]` | 3.46x |
 | X-Learner (LightGBM) | 260.72 | 0.0356 | `[0.0224, 0.0481]` | 3.28x |
 
-*Note: Overlapping 95% CIs show that raw Qini differences between Response-Propensity, S-Learner, and T-Learner are statistically close; the decisive business advantage appears in Module 3 when applying a profit threshold.*
+*Note: Overlapping 95% CIs show that raw Qini differences between Response-Propensity, S-Learner, and T-Learner are statistically close; the main practical advantage appears in Module 3 when filtering out low-uplift users under a cost threshold.*
 
 <p><img src="assets/qini_curve.png" alt="Qini Curve" width="750" /></p>
 
@@ -62,7 +63,7 @@ Assumptions: `$10,000` budget cap, `$0.50` cost per targeted user, and an **assu
 | **T-Learner Uplift** | 14,073 | $7,036.50 | **765.8** | **+$23,595** | +335.3% |
 | X-Learner Uplift | 11,489 | $5,744.50 | 643.1 | +$19,981 | +347.8% |
 
-Because Response-Propensity ranks by overall visit likelihood rather than incremental treatment effect, it spends the full `$10,000` budget—including on users who would visit anyway. Uplift learners filter out negative-ROI users, beating standard ML on **both net profit (`+$23,595` vs `+$20,558`) and ROI (`+431.4%` vs `+205.6%`)** while cutting spend by 30–46%.
+* **Key Takeaway:** T-Learner and S-Learner matched Response-Propensity's incremental visits (`765.8` and `714.7` vs `763.9`) while cutting campaign spend by **30–46%** (raising ROI from `+205.6%` to `+335.3%–431.4%`), whereas X-Learner trailed on net profit.
 
 <p><img src="assets/roi_comparison.png" alt="ROI Comparison" width="750" /></p>
 
@@ -72,18 +73,24 @@ Because Response-Propensity ranks by overall visit likelihood rather than increm
 # 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. Prepare data & train models (recommended on Google Colab)
+# 2. Train models (required before calling FastAPI inference endpoints)
 python src/churn/train.py
 python src/uplift/train.py
 python src/decision/optimizer.py
 
-# 3. Launch dashboard or FastAPI service (run train scripts first for API endpoints)
+# 3. Launch dashboard or FastAPI service
 streamlit run dashboard/streamlit_app.py
 uvicorn api.app:app --reload
 
 # 4. Run tests
 python -m pytest -v
 ```
+
+## Limitations
+* **Separate datasets:** Telco Churn lacks randomized treatment labels, so Modules 2–3 are an offline campaign-targeting simulation on Criteo A/B data rather than a direct churn intervention.
+* **Assumed economics:** Simulated profit depends on the assumed `$40/visit` value (adjustable via sliders in the live app).
+* **Single holdout split:** Learner differences fall within overlapping 95% bootstrap CIs; multi-seed evaluation and live A/B testing would be required before production deployment.
+* **Free-tier hosting:** The Streamlit Community Cloud demo may take ~15 seconds to wake up after inactivity.
 
 ## Datasets & Attribution
 * **Telco Customer Churn:** IBM sample telecom churn dataset (7,043 records).

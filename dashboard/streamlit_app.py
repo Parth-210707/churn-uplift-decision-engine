@@ -29,7 +29,6 @@ with tab1:
         idx = st.slider("Select Test Customer Index", 0, len(churn_df) - 1, int(churn_df["pred_prob"].idxmax()))
         churn_prob = float(churn_df.loc[idx, "pred_prob"])
 
-        # Top 3 authentic SHAP drivers (precomputed from the real trained LightGBM model)
         sv_row = shap_df.iloc[idx]
         top_features = sv_row.abs().sort_values(ascending=False).head(3).index.tolist()
         reasons_df = pd.DataFrame([
@@ -64,11 +63,11 @@ with tab2:
         st.info("Run `python src/uplift/train.py` to generate `uplift_test_preds.parquet`.")
     else:
         uplift_df = pd.read_parquet(uplift_path)
-        st.caption("Campaign-targeting ROI simulation on 100k holdout users from the Criteo Uplift A/B benchmark.")
+        st.caption("Campaign-targeting ROI simulation on 100k holdout users from the Criteo Uplift A/B benchmark (separate dataset from Telco Churn).")
         c1, c2, c3 = st.columns(3)
-        budget = c1.slider("Campaign Budget ($)", 1000, 25000, 10000, step=1000)
-        offer_cost = c2.slider("Offer / Impression Cost per User ($)", 0.10, 2.00, 0.50, step=0.10)
-        value_per_visit = c3.slider("Assumed Value per Incremental Visit ($)", 10, 100, 40, step=5)
+        budget = c1.slider("Campaign Budget (USD)", 1000, 25000, 10000, step=1000)
+        offer_cost = c2.slider("Offer / Impression Cost per User (USD)", 0.10, 2.00, 0.50, step=0.10)
+        value_per_visit = c3.slider("Assumed Value per Incremental Visit (USD)", 10, 100, 40, step=5)
 
         policies = [
             ("Random Targeting", None, False),
@@ -88,9 +87,13 @@ with tab2:
         st.dataframe(summary)
 
         fig, ax = plt.subplots(figsize=(8, 3.8))
-        ax.bar(summary.index, summary["net_profit"], color=["#9ca3af", "#475569", "#2563eb", "#ea580c", "#16a34a"])
+        bars = ax.bar(summary.index, summary["net_profit"], color=["#9ca3af", "#475569", "#2563eb", "#ea580c", "#16a34a"])
         ax.axhline(0, color="black", linewidth=0.8)
-        ax.set_ylabel("Simulated Net Profit ($)")
-        ax.set_title(f"Net Profit Under ${budget:,} Budget (Assumed ${value_per_visit}/Visit)")
+        ax.set_ylabel("Simulated Net Profit (USD)")
+        ax.set_title(f"Net Profit Under USD {budget:,} Budget (Assumed USD {value_per_visit}/Visit)")
+        for bar, val in zip(bars, summary["net_profit"]):
+            label = f"-${abs(val):,.0f}" if val < 0 else f"${val:,.0f}"
+            va = "bottom" if val >= 0 else "top"
+            ax.text(bar.get_x() + bar.get_width() / 2, val, label, ha="center", va=va, fontweight="bold", fontsize=9)
         plt.xticks(rotation=10)
         st.pyplot(fig)

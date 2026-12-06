@@ -72,7 +72,7 @@ def run_roi_comparison(
         for name, col, use_thresh in policies
     }
     summary = pd.DataFrame(rows).T
-    print(f"\n=== Module 3: Campaign ROI Simulation (Budget: ${budget:,.0f}, Cost: ${offer_cost:.2f}/user, Assumed Value: ${value_per_visit:.0f}/visit) ===")
+    print(f"\n=== Module 3: Campaign ROI Simulation (Budget: USD {budget:,.0f}, Cost: USD {offer_cost:.2f}/user, Assumed Value: USD {value_per_visit:.0f}/visit) ===")
     print(summary.to_string())
 
     Path("models").mkdir(exist_ok=True)
@@ -80,12 +80,13 @@ def run_roi_comparison(
     plt.figure(figsize=(9, 4.8))
     bars = plt.bar(summary.index, summary["net_profit"], color=colors)
     plt.axhline(0, color="black", linewidth=0.8)
-    plt.ylabel("Net Profit ($)")
-    plt.title(f"Net Profit Comparison Under ${budget:,.0f} Budget (Assumed ${value_per_visit:.0f}/Visit)")
+    plt.ylabel("Net Profit (USD)")
+    plt.title(f"Net Profit Comparison Under USD {budget:,.0f} Budget (Assumed USD {value_per_visit:.0f}/Visit)")
     plt.xticks(rotation=12)
     for bar, val in zip(bars, summary["net_profit"]):
-        offset = 600 if val >= 0 else -1500
-        plt.text(bar.get_x() + bar.get_width() / 2, val + offset, f"${val:,.0f}", ha="center", fontweight="bold", fontsize=9)
+        label = f"-${abs(val):,.0f}" if val < 0 else f"${val:,.0f}"
+        va = "bottom" if val >= 0 else "top"
+        plt.text(bar.get_x() + bar.get_width() / 2, val, label, ha="center", va=va, fontweight="bold", fontsize=9)
     plt.grid(axis="y", alpha=0.3)
     plt.tight_layout()
     plt.savefig("models/roi_comparison.png", dpi=150)
