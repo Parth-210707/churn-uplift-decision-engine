@@ -3,6 +3,7 @@ import joblib
 import mlflow
 import numpy as np
 import pandas as pd
+import shap
 import yaml
 from lightgbm import LGBMClassifier
 from sklearn.calibration import CalibratedClassifierCV
@@ -22,7 +23,6 @@ def load_config(path: str = "configs/config.yaml") -> dict:
 def build_preprocessor(X: pd.DataFrame) -> ColumnTransformer:
     num_cols = X.select_dtypes(include=["int64", "float64"]).columns.tolist()
     cat_cols = X.select_dtypes(include=["object", "category", "bool"]).columns.tolist()
-
     return ColumnTransformer(
         transformers=[
             ("num", StandardScaler(), num_cols),
@@ -37,6 +37,13 @@ def evaluate_probs(y_true: pd.Series, probs: np.ndarray) -> dict:
         "pr_auc": round(average_precision_score(y_true, probs), 4),
         "brier_score": round(brier_score_loss(y_true, probs), 4),
     }
+
+
+def _extract_positive_shap(shap_values) -> np.ndarray:
+    if isinstance(shap_values, list):
+        return np.asarray(shap_values[1])
+    arr = np.asarray(shap_values)
+    return arr[:, :, 1] if arr.ndim == 3 else arr
 
 
 def train_churn_models():
@@ -65,7 +72,7 @@ def train_churn_models():
         results["LogisticRegression"] = evaluate_probs(y_test, lr_probs)
         mlflow.log_metrics(results["LogisticRegression"])
 
-    # 2. Main Model: LightGBM (used for SHAP TreeExplainer too)
+    # 2. Main Model: LightGBM (trained strictly on X_train)
     lgb_params = cfg["churn_model"]
     lgb_pipe = Pipeline([
         ("prep", build_preprocessor(X_train)),
@@ -84,7 +91,7 @@ def train_churn_models():
         mlflow.log_params(lgb_params)
         mlflow.log_metrics(results["LightGBM"])
 
-    # 3. Calibrated LightGBM (reliable probabilities for ROI decisions)
+    # 3. Calibrated LightGBM
     cal_pipe = Pipeline([
         ("prep", build_preprocessor(X_train)),
         ("clf", CalibratedClassifierCV(
@@ -105,19 +112,25 @@ def train_churn_models():
         results["LightGBM_Calibrated"] = evaluate_probs(y_test, cal_probs)
         mlflow.log_metrics(results["LightGBM_Calibrated"])
 
-    # Print comparison table
-    summary = pd.DataFrame(results).T
     print("\n=== Module 1: Churn Model Comparison ===")
-    print(summary.to_string())
+    print(pd.DataFrame(results).T.to_string())
 
-    # Save artifacts for SHAP + API
+    # Precompute authentic SHAP log-odds values from the real trained LightGBM model
+    prep = lgb_pipe.named_steps["prep"]
+    clf = lgb_pipe.named_steps["clf"]
+    X_test_trans = prep.transform(X_test)
+    feature_names = [f.replace("num__", "").replace("cat__", "") for f in prep.get_feature_names_out()]
+    explainer = shap.TreeExplainer(clf)
+    sv = _extract_positive_shap(explainer.shap_values(X_test_trans))
+
     Path("models").mkdir(exist_ok=True)
     joblib.dump(
         {"calibrated_pipeline": cal_pipe, "lgb_pipeline": lgb_pipe, "feature_columns": X.columns.tolist()},
         "models/churn_artifacts.joblib",
     )
     X_test.assign(actual_churn=y_test.values, pred_prob=cal_probs).to_parquet("models/churn_test_preds.parquet", index=False)
-    print("\nSaved models/churn_artifacts.joblib and models/churn_test_preds.parquet")
+    pd.DataFrame(sv, columns=feature_names).to_parquet("models/churn_test_shap.parquet", index=False)
+    print("\nSaved models/churn_artifacts.joblib, churn_test_preds.parquet, and churn_test_shap.parquet")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 from pathlib import Path
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 
 
@@ -10,24 +9,24 @@ def simulate_policy(
     budget: float = 10000.0,
     offer_cost: float = 0.50,
     value_per_visit: float = 40.0,
+    apply_profit_threshold: bool = True,
     seed: int = 42,
 ) -> dict:
-    """Evaluate realized incremental visits, net profit, and ROI under a fixed budget."""
+    """Evaluate realized incremental visits, net profit, and ROI under a fixed campaign budget."""
     max_users = min(int(budget // offer_cost), len(df))
 
     if score_col is None:
-        # Random targeting baseline
         selected = df.sample(n=max_users, random_state=seed)
     else:
-        # Target highest predicted uplift users whose expected profit > 0
-        min_profitable_uplift = offer_cost / value_per_visit
         ranked = df.sort_values(by=score_col, ascending=False)
-        profitable = ranked[ranked[score_col] >= min_profitable_uplift]
-        selected = profitable.head(max_users)
+        if apply_profit_threshold:
+            min_profitable_uplift = offer_cost / value_per_visit
+            ranked = ranked[ranked[score_col] >= min_profitable_uplift]
+        selected = ranked.head(max_users)
 
     n_targeted = len(selected)
     if n_targeted == 0:
-        return {"targeted_users": 0, "spend": 0.0, "inc_visits": 0.0, "net_profit": 0.0, "roi_pct": 0.0}
+        return {"targeted_users": 0, "spend": 0.0, "observed_uplift": 0.0, "inc_visits": 0.0, "net_profit": 0.0, "roi_pct": 0.0}
 
     treated_rate = selected.loc[selected["treatment"] == 1, "visit"].mean()
     control_rate = selected.loc[selected["treatment"] == 0, "visit"].mean()
@@ -57,32 +56,36 @@ def run_roi_comparison(
 ) -> pd.DataFrame:
     df = pd.read_parquet(preds_path)
 
-    policies = {
-        "Random Targeting": None,
-        "S-Learner Uplift": "s_uplift",
-        "T-Learner Uplift": "t_uplift",
-        "X-Learner Uplift": "x_uplift",
-    }
+    policies = [
+        ("Random Targeting", None, False),
+        ("Response-Propensity", "propensity_prob", False),
+        ("S-Learner Uplift", "s_uplift", True),
+        ("T-Learner Uplift", "t_uplift", True),
+        ("X-Learner Uplift", "x_uplift", True),
+    ]
 
     rows = {
-        name: simulate_policy(df, col, budget=budget, offer_cost=offer_cost, value_per_visit=value_per_visit)
-        for name, col in policies.items()
+        name: simulate_policy(
+            df, col, budget=budget, offer_cost=offer_cost,
+            value_per_visit=value_per_visit, apply_profit_threshold=use_thresh
+        )
+        for name, col, use_thresh in policies
     }
     summary = pd.DataFrame(rows).T
-    print(f"\n=== Module 3: Retention ROI Simulation (Budget: ${budget:,.0f}, Cost: ${offer_cost:.2f}/user, Value: ${value_per_visit:.0f}/visit) ===")
+    print(f"\n=== Module 3: Campaign ROI Simulation (Budget: ${budget:,.0f}, Cost: ${offer_cost:.2f}/user, Assumed Value: ${value_per_visit:.0f}/visit) ===")
     print(summary.to_string())
 
-    # Save ROI comparison chart
     Path("models").mkdir(exist_ok=True)
-    colors = ["#9ca3af", "#2563eb", "#ea580c", "#16a34a"]
-    plt.figure(figsize=(8, 4.5))
+    colors = ["#9ca3af", "#475569", "#2563eb", "#ea580c", "#16a34a"]
+    plt.figure(figsize=(9, 4.8))
     bars = plt.bar(summary.index, summary["net_profit"], color=colors)
     plt.axhline(0, color="black", linewidth=0.8)
     plt.ylabel("Net Profit ($)")
-    plt.title(f"Net Profit Comparison Under ${budget:,.0f} Campaign Budget")
+    plt.title(f"Net Profit Comparison Under ${budget:,.0f} Budget (Assumed ${value_per_visit:.0f}/Visit)")
+    plt.xticks(rotation=12)
     for bar, val in zip(bars, summary["net_profit"]):
-        offset = 600 if val >= 0 else -1400
-        plt.text(bar.get_x() + bar.get_width() / 2, val + offset, f"${val:,.0f}", ha="center", fontweight="bold")
+        offset = 600 if val >= 0 else -1500
+        plt.text(bar.get_x() + bar.get_width() / 2, val + offset, f"${val:,.0f}", ha="center", fontweight="bold", fontsize=9)
     plt.grid(axis="y", alpha=0.3)
     plt.tight_layout()
     plt.savefig("models/roi_comparison.png", dpi=150)
