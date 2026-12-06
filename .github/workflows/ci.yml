@@ -17,6 +17,6 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas numpy scikit-learn lightgbm shap fastapi httpx pytest pyyaml matplotlib
+          pip install pandas numpy scikit-learn lightgbm shap mlflow fastapi httpx pytest pyyaml matplotlib
       - name: Run unit tests
-        run: pytest -v
+        run: python -m pytest -v
