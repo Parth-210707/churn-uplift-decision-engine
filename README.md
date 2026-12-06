@@ -1,5 +1,6 @@
 # Customer Churn & Causal Uplift Decision Engine
-
+[[https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white]](https://churn-uplift-decision-engine-uff9jtckymk63cbpbbexnc.streamlit.app/)
+[[https://github.com/Parth-210707/churn-uplift-decision-engine/actions/workflows/ci.yml/badge.svg]](https://github.com/Parth-210707/churn-uplift-decision-engine/actions)
 An end-to-end Machine Learning and Causal Inference decision system that answers three business questions:
 1. **Who is likely to churn, and why?** (Calibrated LightGBM + per-customer Top-3 SHAP drivers)
 2. **Who is actually worth targeting with a retention offer?** (S-Learner, T-Learner, and X-Learner Causal Uplift + Qini evaluation)
